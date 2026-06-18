@@ -39,7 +39,6 @@ Ex03CalorimeterSD::Ex03CalorimeterSD(
   : TNamed(name, ""),
     fMC(0),
     fDetector(detector),
-    fCalCollection(0),
     fAbsorberVolId(0),
     fGapVolId(0),
     fVerboseLevel(1)
@@ -51,9 +50,8 @@ Ex03CalorimeterSD::Ex03CalorimeterSD(
   /// \param name      The calorimeter hits collection name
   /// \param detector  The detector construction
 
-  fCalCollection = new TClonesArray("Ex03CalorHit", 500);
-  for (Int_t i = 0; i < fDetector->GetNbOfLayers() + 1; i++)
-    new ((*fCalCollection)[i]) Ex03CalorHit();
+   for (Int_t i = 0; i < fDetector->GetNbOfLayers() + 1; i++)
+      fCalCollection->push_back(Ex03CalorHit());
 }
 
 //_____________________________________________________________________________
@@ -62,7 +60,6 @@ Ex03CalorimeterSD::Ex03CalorimeterSD(
   : TNamed(origin),
     fMC(0),
     fDetector(detector),
-    fCalCollection(0),
     fAbsorberVolId(origin.fAbsorberVolId),
     fGapVolId(origin.fGapVolId),
     fVerboseLevel(origin.fVerboseLevel)
@@ -74,16 +71,14 @@ Ex03CalorimeterSD::Ex03CalorimeterSD(
   /// \param origin    The source object (on master).
   /// \param detector  The detector construction
 
-  fCalCollection = new TClonesArray("Ex03CalorHit", 500);
-  for (Int_t i = 0; i < fDetector->GetNbOfLayers() + 1; i++)
-    new ((*fCalCollection)[i]) Ex03CalorHit();
+   for (Int_t i = 0; i < fDetector->GetNbOfLayers() + 1; i++)
+      fCalCollection->push_back(Ex03CalorHit());
 }
 
 //_____________________________________________________________________________
 Ex03CalorimeterSD::Ex03CalorimeterSD()
   : TNamed(),
     fDetector(0),
-    fCalCollection(0),
     fAbsorberVolId(0),
     fGapVolId(0),
     fVerboseLevel(1)
@@ -96,7 +91,6 @@ Ex03CalorimeterSD::~Ex03CalorimeterSD()
 {
   /// Destructor
 
-  if (fCalCollection) fCalCollection->Delete();
   delete fCalCollection;
 }
 
@@ -110,7 +104,7 @@ Ex03CalorHit* Ex03CalorimeterSD::GetHit(Int_t i) const
   /// \return   The hit for the specified layer.
   /// \param i  The layer number
 
-  return (Ex03CalorHit*)fCalCollection->At(i);
+  return &(*fCalCollection)[i];
 }
 
 //_____________________________________________________________________________
@@ -118,7 +112,7 @@ void Ex03CalorimeterSD::ResetHits()
 {
   /// Reset all hits in the hits collection.
 
-  for (Int_t i = 0; i < fCalCollection->GetEntriesFast(); i++)
+  for (Int_t i = 0; i < fCalCollection->size(); i++)
     GetHit(i)->Reset();
 }
 
@@ -131,7 +125,6 @@ void Ex03CalorimeterSD::Initialize()
 {
   /// Register hits collection in the Root manager;
   /// set sensitive volumes.
-
   if (Ex03RootManager::Instance()) Register();
 
   // Keep the pointer to TVirtualMC object as a data member
@@ -192,8 +185,8 @@ void Ex03CalorimeterSD::EndOfEvent()
 void Ex03CalorimeterSD::Register()
 {
   /// Register the hits collection in Root manager.
-
-  Ex03RootManager::Instance()->Register("hits", "TClonesArray", &fCalCollection);
+  Ex03RootManager::Instance()->Register ("hits", fCalCollection);
+  //  TMCRootManager::Instance()->Register("hits", "std::vector<Ex03CalorHit>", &fCalCollection);
 }
 
 //_____________________________________________________________________________
@@ -201,11 +194,11 @@ void Ex03CalorimeterSD::Print(Option_t* /*option*/) const
 {
   /// Print the hits collection.
 
-  Int_t nofHits = fCalCollection->GetEntriesFast();
+  Int_t nofHits = fCalCollection->size();
 
   cout << "\n-------->Hits Collection: in this event: " << endl;
 
-  for (Int_t i = 0; i < nofHits; i++) (*fCalCollection)[i]->Print();
+  for (Int_t i = 0; i < nofHits; i++) (*fCalCollection)[i].Print();
 }
 
 //_____________________________________________________________________________
@@ -218,7 +211,7 @@ void Ex03CalorimeterSD::PrintTotal() const
   Double_t totEGap = 0.;
   Double_t totLGap = 0.;
 
-  Int_t nofHits = fCalCollection->GetEntriesFast();
+  Int_t nofHits = fCalCollection->size();
   for (Int_t i = 0; i < nofHits; i++) {
     totEAbs += GetHit(i)->GetEdepAbs();
     totLAbs += GetHit(i)->GetTrakAbs();

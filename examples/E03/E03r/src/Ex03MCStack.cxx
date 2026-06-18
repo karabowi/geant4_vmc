@@ -16,11 +16,11 @@
 /// \author I. Hrivnacova; IPN, Orsay
 
 #include <Riostream.h>
-#include <TClonesArray.h>
 #include <TError.h>
 #include <TParticle.h>
 
 #include "Ex03MCStack.h"
+#include "Ex03RootManager.h"
 
 using namespace std;
 
@@ -28,18 +28,15 @@ using namespace std;
 ClassImp(Ex03MCStack)
   /// \endcond
 
-  //_____________________________________________________________________________
-  Ex03MCStack::Ex03MCStack(Int_t size)
-  : fParticles(0), fCurrentTrack(-1), fNPrimary(0)
+//_____________________________________________________________________________
+Ex03MCStack::Ex03MCStack(Int_t size)
 {
   /// Standard constructor
   /// \param size  The stack size
-
-  fParticles = new TClonesArray("TParticle", size);
 }
 
 //_____________________________________________________________________________
-Ex03MCStack::Ex03MCStack() : fParticles(0), fCurrentTrack(-1), fNPrimary(0)
+Ex03MCStack::Ex03MCStack()
 {
   /// Default constructor
 }
@@ -49,13 +46,15 @@ Ex03MCStack::~Ex03MCStack()
 {
   /// Destructor
 
-  if (fParticles) fParticles->Delete();
   delete fParticles;
 }
 
 // private methods
 
 // public methods
+void Ex03MCStack::Register() {
+    Ex03RootManager::Instance()->Register("particles", fExParticles);
+}
 
 //_____________________________________________________________________________
 void Ex03MCStack::PushTrack(Int_t toBeDone, Int_t parent, Int_t pdg,
@@ -89,14 +88,19 @@ void Ex03MCStack::PushTrack(Int_t toBeDone, Int_t parent, Int_t pdg,
   const Int_t kFirstDaughter = -1;
   const Int_t kLastDaughter = -1;
 
-  TClonesArray& particlesRef = *fParticles;
   Int_t trackId = GetNtrack();
-  TParticle* particle = new (particlesRef[trackId]) TParticle(pdg, is, parent,
-    trackId, kFirstDaughter, kLastDaughter, px, py, pz, e, vx, vy, vz, tof);
+  fParticles->push_back(TParticle(pdg, is, parent, trackId, kFirstDaughter, kLastDaughter, px, py, pz, e, vx, vy, vz, tof));
+  auto particle = &fParticles->back();
 
   particle->SetPolarisation(polx, poly, polz);
   particle->SetWeight(weight);
   particle->SetUniqueID(mech);
+
+  fExParticles->push_back(Ex03Particle(pdg, is, parent, trackId, kFirstDaughter, kLastDaughter, px, py, pz, e, vx, vy, vz, tof));
+  auto exParticle = &fExParticles->back();
+
+  exParticle->SetPolarisation(polx, poly, polz);
+  exParticle->SetWeight(weight);
 
   if (parent < 0) fNPrimary++;
 
@@ -136,7 +140,7 @@ TParticle* Ex03MCStack::PopPrimaryForTracking(Int_t i)
   if (i < 0 || i >= fNPrimary)
     Fatal("GetPrimaryForTracking", "Index out of range");
 
-  return (TParticle*)fParticles->At(i);
+  return &(*fParticles)[i];
 }
 
 //_____________________________________________________________________________
@@ -158,7 +162,8 @@ void Ex03MCStack::Reset()
 
   fCurrentTrack = -1;
   fNPrimary = 0;
-  fParticles->Clear();
+  fParticles->clear();
+  fExParticles->clear();
 }
 
 //_____________________________________________________________________________
@@ -174,8 +179,7 @@ void Ex03MCStack::SetCurrentTrack(Int_t track)
 Int_t Ex03MCStack::GetNtrack() const
 {
   /// \return  The total number of all tracks.
-
-  return fParticles->GetEntriesFast();
+  return fParticles->size();
 }
 
 //_____________________________________________________________________________
@@ -226,8 +230,8 @@ TParticle* Ex03MCStack::GetParticle(Int_t id) const
   /// \return   The \em id -th particle in fParticles
   /// \param id The index of the particle to be returned
 
-  if (id < 0 || id >= fParticles->GetEntriesFast())
+  if (id < 0 || id >= fParticles->size())
     Fatal("GetParticle", "Index out of range");
 
-  return (TParticle*)fParticles->At(id);
+  return &(*fParticles)[id];
 }

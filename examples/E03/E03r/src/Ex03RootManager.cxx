@@ -20,12 +20,32 @@
 #include "TThread.h"
 #include "TTree.h"
 
+#include <atomic>
 #include <cstdio>
+#include <thread>
+#include <vector>
 
 namespace {
 // Define mutexes per operation which modify shared data
 TMCMutex createMutex = TMCMUTEX_INITIALIZER;
 TMCMutex deleteMutex = TMCMUTEX_INITIALIZER;
+
+// A global counter to assign numbers sequentially
+std::atomic<int> global_thread_counter{0};
+
+int get_clean_thread_id() {
+    // This variable is unique to each thread.
+    // It initializes ONLY the first time this function is called on that thread.
+    thread_local int my_id = global_thread_counter++;
+    return my_id;
+}
+
+void threadWorker() {
+    // No arguments passed, but the thread can still get its 0, 1, 2 ID
+    std::cout << "Thread " << std::this_thread::get_id()
+              << " assigned itself Custom ID: " << get_clean_thread_id() << "\n";
+}
+
 } // namespace
 
 //
@@ -49,13 +69,13 @@ Ex03RootManager *Ex03RootManager::Instance()
 //
 
 //_____________________________________________________________________________
-Ex03RootManager::Ex03RootManager(const char *projectName, Ex03RootManager::FileMode fileMode, Int_t threadRank)
-   : fFile(0), fTree(0), fIsClosed(false)
+Ex03RootManager::Ex03RootManager(const char *projectName, Ex03RootManager::FileMode fileMode, Ex03RootManager::StorageMode storageMode, Int_t threadRank)
+   : fStorageMode(storageMode)
 {
    /// Standard constructor
    /// \param projectName  The project name (passed as the Root tree name)
    /// \param fileMode     Option for opening Root file (read or write mode)
-   /// \param threadRank   The thread Id (-1 when sequential mode)
+   /// \param threadRank   >0 when MT mode, -1 when sequential mode
 
    if (fgDebug)
       printf("Ex03RootManager::Ex03RootManager %p \n", this);
@@ -118,11 +138,15 @@ Ex03RootManager::~Ex03RootManager()
 //_____________________________________________________________________________
 void Ex03RootManager::OpenFile(const char *projectName, FileMode fileMode, Int_t threadRank)
 {
-   printf("RKRKRK Ex03RootManager::OpenFile");
    TString fileName = Form("T%s",projectName);
-   if (threadRank >= 0) {
+   if (fStorageMode == kRNTuple) {
+      fileName = Form("R%s",projectName);
+   }
+
+   if (threadRank > 0) {
+      Int_t threadId = get_clean_thread_id();
       fileName += "_";
-      fileName += threadRank;
+      fileName += threadId;
    }
    fileName += ".root";
 
@@ -132,7 +156,8 @@ void Ex03RootManager::OpenFile(const char *projectName, FileMode fileMode, Int_t
    switch (fileMode) {
    case Ex03RootManager::kRead:
       fFile = new TFile(fileName);
-      fTree = (TTree *)fFile->Get(projectName);
+      if (fStorageMode == kTTree)
+         fTree = (TTree *)fFile->Get(projectName);
       break;
 
    case Ex03RootManager::kWrite:
@@ -144,7 +169,12 @@ void Ex03RootManager::OpenFile(const char *projectName, FileMode fileMode, Int_t
 
       if (fgDebug)
          printf("Going to create TTree \n");
-      fTree = new TTree(projectName, treeTitle);
+      if (fStorageMode == kTTree)
+         fTree = new TTree(projectName, treeTitle);
+      if (fStorageMode == kRNTuple) {
+         fStorageName = projectName;
+         fModel = RNTupleModel::Create();
+      }
       if (fgDebug)
          printf("Done: TTree %p \n", fTree);
       ;
@@ -155,40 +185,40 @@ void Ex03RootManager::OpenFile(const char *projectName, FileMode fileMode, Int_t
 //
 // public methods
 //
-
 //_____________________________________________________________________________
-void Ex03RootManager::Register(const char *name, const char *className, void *objAddress)
+void Ex03RootManager::Prepare()
 {
-   /// Create a branch and associates it with the given address.
-   /// \param name       The branch name
-   /// \param className  The class name of the object
-   /// \param objAddress The object address
-
-   fFile->cd();
-   if (!fTree->GetBranch(name))
-      fTree->Branch(name, className, objAddress, 32000, 99);
-   else
-      fTree->GetBranch(name)->SetAddress(objAddress);
-}
-
-//_____________________________________________________________________________
-void Ex03RootManager::Register(const char *name, const char *className, const void *objAddress)
-{
-   /// Create a branch and associates it with the given address.
-   /// \param name       The branch name
-   /// \param className  The class name of the object
-   /// \param objAddress The object address
-
-   Register(name, className, const_cast<void *>(objAddress));
+   if (fStorageMode == kRNTuple) {
+      fWriter = RNTupleWriter::Append(std::move(fModel), fStorageName.c_str(), *fFile);
+      fEntry = fWriter->GetModel().CreateBareEntry();
+      for (auto nameAddress : fNameAddress) {
+         fEntry->BindRawPtr(nameAddress.first, nameAddress.second);
+      }
+   }
 }
 
 //_____________________________________________________________________________
 void Ex03RootManager::Fill()
 {
    /// Fill the Root tree.
-
-   fFile->cd();
-   fTree->Fill();
+   if (fStorageMode == kTTree) {
+      fFile->cd();
+      fTree->Fill();
+   }
+   else if (fStorageMode == kRNTuple) {
+      RNTupleFillStatus status;
+      fWriter->FillNoFlush(*fEntry, status);
+      if (status.ShouldFlushCluster()) {
+         // If we are asked to flush, first try to do as much work as possible outside of the critical section:
+         // FlushColumns() will flush column data and trigger compression, but not actually write to storage.
+         // (A framework may of course also decide to flush more often.)
+         fWriter->FlushColumns();
+         {
+            // FlushCluster() will flush data to the underlying TFile, so it requires synchronization.
+            fWriter->FlushCluster();
+         }
+      }
+   }
 }
 
 //_____________________________________________________________________________
@@ -196,8 +226,14 @@ void Ex03RootManager::WriteAll()
 {
    /// Write the Root tree in the file.
 
-   fFile->cd();
-   fFile->Write();
+   if (fStorageMode == kTTree) {
+      fFile->cd();
+      fFile->Write();
+   }
+   else if (fStorageMode == kRNTuple) {
+      fModel.reset();
+      fWriter.reset();
+   }
 }
 
 //_____________________________________________________________________________

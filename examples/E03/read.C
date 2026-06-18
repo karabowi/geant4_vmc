@@ -21,11 +21,11 @@ void read()
   basiclibs();
 
   // Load this example library
-  gSystem->Load("libexample03");
+  gSystem->Load("libvmc_E03a");
 
   // MC application
   Ex03MCApplication* appl
-    =  new Ex03MCApplication("Example03", "The example03 MC application", kRead);
+    =  new Ex03MCApplication("Example03", "The example03 MC application");
 
   for (Int_t i=0; i<5; i++) {
     cout << "   Event no " << i+1 << ":" << endl;

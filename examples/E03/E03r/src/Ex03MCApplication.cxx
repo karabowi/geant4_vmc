@@ -95,7 +95,8 @@ Ex03MCApplication::Ex03MCApplication(const Ex03MCApplication& origin)
     fPrimaryGenerator(0),
     fMagField(0),
     fOldGeometry(origin.fOldGeometry),
-    fIsMaster(kFALSE)
+    fIsMaster(kFALSE),
+    fStorageMode(origin.fStorageMode)
 {
   /// Copy constructor for cloning application on workers (in multithreading
   /// mode) \param origin   The source MC application
@@ -139,8 +140,6 @@ Ex03MCApplication::~Ex03MCApplication()
 {
   /// Destructor
 
-  // cout << "Ex03MCApplication::~Ex03MCApplication " << this << endl;
-
   delete fRootManager;
   delete fStack;
   if (fIsMaster) delete fDetConstruction;
@@ -148,8 +147,6 @@ Ex03MCApplication::~Ex03MCApplication()
   delete fPrimaryGenerator;
   delete fMagField;
   delete gMC;
-
-  // cout << "Done Ex03MCApplication::~Ex03MCApplication " << this << endl;
 }
 
 //
@@ -157,13 +154,14 @@ Ex03MCApplication::~Ex03MCApplication()
 //
 
 //_____________________________________________________________________________
-void Ex03MCApplication::RegisterStack() const
+void Ex03MCApplication::RegisterStack()
 {
   /// Register stack in the Root manager.
 
   if (fRootManager) {
     // cout << "Ex03MCApplication::RegisterStack: " << endl;
-    fRootManager->Register("stack", "Ex03MCStack", &fStack);
+    fStack->Register();
+    fRootManager->Register("stack", fStack);
   }
 }
 
@@ -172,11 +170,13 @@ void Ex03MCApplication::RegisterStack() const
 //
 
 //_____________________________________________________________________________
-void Ex03MCApplication::InitMC(const char* setup)
+void Ex03MCApplication::InitMC(const char* setup, Ex03RootManager::StorageMode storageMode)
 {
+  fStorageMode = storageMode;
   /// Initialize MC.
   /// The selection of the concrete MC is done in the macro.
   /// \param setup The name of the configuration macro
+  cout << "InitMC with " << (storageMode==Ex03RootManager::kTTree?"TTree":"RNTuple") << " storage" << endl;
 
   fVerbose.InitMC();
 
@@ -193,12 +193,12 @@ void Ex03MCApplication::InitMC(const char* setup)
 #if ROOT_VERSION_CODE >= 336402
   // Create Root manager
   if (!gMC->IsMT()) {
-    fRootManager = new Ex03RootManager(GetName(), Ex03RootManager::kWrite);
+    fRootManager = new Ex03RootManager(GetName(), Ex03RootManager::kWrite, storageMode);
     // fRootManager->SetDebug(true);
   }
 #else
   // Create Root manager
-  fRootManager = new Ex03RootManager(GetName(), Ex03RootManager::kWrite);
+  fRootManager = new Ex03RootManager(GetName(), Ex03RootManager::kWrite, storageMode);
   // fRootManager->SetDebug(true);
 #endif
 
@@ -208,6 +208,9 @@ void Ex03MCApplication::InitMC(const char* setup)
   gMC->BuildPhysics();
 
   RegisterStack();
+
+  if (fRootManager)
+      fRootManager->Prepare();
 }
 
 //_____________________________________________________________________________
@@ -244,11 +247,10 @@ TVirtualMCApplication* Ex03MCApplication::CloneForWorker() const
 //_____________________________________________________________________________
 void Ex03MCApplication::InitOnWorker()
 {
-  // cout << "Ex03MCApplication::InitForWorker " << this << endl;
-
   // Create Root manager
-  fRootManager = new Ex03RootManager(GetName(), Ex03RootManager::kWrite);
-  // fRootManager->SetDebug(true);
+  Int_t threadRank = 1;
+  // The real thread rank will be set in MCRootManager
+  fRootManager = new Ex03RootManager(GetName(), Ex03RootManager::kWrite, fStorageMode, threadRank);
 
   // Set data to MC
   gMC->SetStack(fStack);
@@ -272,6 +274,9 @@ void Ex03MCApplication::ReadEvent(Int_t i)
 {
   /// Read \em i -th event and prints hits.
   /// \param i The number of event to be read
+  if ( ! fRootManager ) {
+    fRootManager = new Ex03RootManager(GetName(), Ex03RootManager::kRead);
+  }
 
   fCalorimeterSD->Register();
   RegisterStack();
@@ -304,7 +309,6 @@ void Ex03MCApplication::ConstructGeometry()
 void Ex03MCApplication::InitGeometry()
 {
   /// Initialize geometry
-
   fVerbose.InitGeometry();
 
   fDetConstruction->SetCuts();
@@ -312,6 +316,9 @@ void Ex03MCApplication::InitGeometry()
   if (fIsControls) fDetConstruction->SetControls();
 
   fCalorimeterSD->Initialize();
+
+  if (!fIsMaster)
+     fRootManager->Prepare();
 }
 
 //_____________________________________________________________________________

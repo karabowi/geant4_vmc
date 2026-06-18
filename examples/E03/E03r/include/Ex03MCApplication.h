@@ -21,6 +21,7 @@
 
 #include "Ex03CalorimeterSD.h"
 #include "Ex03DetectorConstruction.h"
+#include "Ex03RootManager.h"
 
 #include <TGeoUniformMagField.h>
 #include <TMCVerbose.h>
@@ -28,7 +29,6 @@
 class Ex03MCStack;
 class Ex03PrimaryGenerator;
 
-class Ex03RootManager;
 
 /// \ingroup E03
 /// \brief Implementation of the TVirtualMCApplication
@@ -44,7 +44,7 @@ class Ex03MCApplication : public TVirtualMCApplication
   virtual ~Ex03MCApplication();
 
   // methods
-  void InitMC(const char* setup);
+  void InitMC(const char* setup, Ex03RootManager::StorageMode storageMode = Ex03RootManager::kTTree);
   void RunMC(Int_t nofEvents);
   void FinishRun();
   void ReadEvent(Int_t i);
@@ -83,7 +83,7 @@ class Ex03MCApplication : public TVirtualMCApplication
  private:
   // methods
   Ex03MCApplication(const Ex03MCApplication& origin);
-  void RegisterStack() const;
+  void RegisterStack();
 
   // data members
   mutable Ex03RootManager* fRootManager; //!< Root manager
@@ -98,6 +98,8 @@ class Ex03MCApplication : public TVirtualMCApplication
   Bool_t fOldGeometry; ///< Option for geometry definition
   Bool_t fIsControls;  ///< Option to activate special controls
   Bool_t fIsMaster;    ///< If is on master thread
+
+  Ex03RootManager::StorageMode fStorageMode {Ex03RootManager::kTTree};
 
   ClassDef(Ex03MCApplication, 1) // Interface to MonteCarlo application
 };

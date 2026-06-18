@@ -19,10 +19,12 @@
 
 #include <TVirtualMCStack.h>
 
-#include <stack>
+#include "Ex03Particle.h"
+#include "TParticle.h"
 
-class TParticle;
-class TClonesArray;
+
+#include <stack>
+#include <vector>
 
 /// \ingroup E03
 /// \brief Implementation of the TVirtualMCStack interface
@@ -47,6 +49,8 @@ class Ex03MCStack : public TVirtualMCStack
   virtual void Print(Option_t* option = "") const;
   void Reset();
 
+  void Register();
+
   // set methods
   virtual void SetCurrentTrack(Int_t track);
 
@@ -60,10 +64,12 @@ class Ex03MCStack : public TVirtualMCStack
 
  private:
   // data members
-  std::stack<TParticle*> fStack; //!< The stack of particles (transient)
-  TClonesArray* fParticles;      ///< The array of particle (persistent)
-  Int_t fCurrentTrack;           ///< The current track number
-  Int_t fNPrimary;               ///< The number of primaries
+  std::stack<TParticle*> fStack;                                    //! < The stack of particles (transient)
+  std::vector<TParticle>* fParticles {new std::vector<TParticle>};  //! < The vector of particle (persistent)
+  //    libc++abi: terminating due to uncaught exception of type ROOT::RException: TParticle cannot be stored natively in RNTuple
+  std::vector<Ex03Particle>* fExParticles {new std::vector<Ex03Particle>};  //! < The vector of particle (persistent)
+  Int_t fCurrentTrack {-1};                                         /// < The current track number
+  Int_t fNPrimary {0};                                              /// < The number of primaries
 
   ClassDef(Ex03MCStack, 1) // Ex03MCStack
 };

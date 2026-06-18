@@ -19,11 +19,12 @@
 ///
 /// \author I. Hrivnacova; IPN, Orsay
 
-#include <TClonesArray.h>
 #include <TNamed.h>
+#include <vector>
+
+#include "Ex03CalorHit.h"
 
 class Ex03DetectorConstruction;
-class Ex03CalorHit;
 class TVirtualMC;
 
 /// \ingroup E03
@@ -62,7 +63,7 @@ class Ex03CalorimeterSD : public TNamed
   // data members
   TVirtualMC* fMC;                     ///< The VMC implementation
   Ex03DetectorConstruction* fDetector; ///< Detector construction
-  TClonesArray* fCalCollection;        ///< Hits collection
+  std::vector<Ex03CalorHit>* fCalCollection {new std::vector<Ex03CalorHit>};  //! < The vector of particle (persistent)
   Int_t fAbsorberVolId;                ///< The absorber volume Id
   Int_t fGapVolId;                     ///< The gap volume Id
   Int_t fVerboseLevel;                 ///< Verbosity level

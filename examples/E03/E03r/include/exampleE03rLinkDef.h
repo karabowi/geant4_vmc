@@ -16,7 +16,6 @@
 #pragma link off all classes;
 #pragma link off all functions;
 
-#pragma link C++ class Ex03RootManager + ;
 #pragma link C++ class Ex03MCApplication + ;
 #pragma link C++ class Ex03MCStack + ;
 #pragma link C++ class Ex03DetectorConstruction + ;
@@ -24,6 +23,10 @@
 #pragma link C++ class Ex03CalorHit + ;
 #pragma link C++ class Ex03CalorimeterSD + ;
 #pragma link C++ class Ex03PrimaryGenerator + ;
+#pragma link C++ class Ex03Particle + ;
+#pragma link C++ class Ex03RootManager + ;
 #pragma link C++ class std::stack < TParticle*, deque < TParticle*>> + ;
+#pragma link C++ class std::vector<Ex03CalorHit> + ;
+#pragma link C++ class std::vector<Ex03Particle> + ;
 
 #endif

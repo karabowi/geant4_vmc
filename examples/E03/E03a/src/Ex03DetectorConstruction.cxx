@@ -361,6 +361,9 @@ void Ex03DetectorConstruction::ConstructGeometry()
     logicCalor->SetVisAttributes(simpleBoxVisAtt);
   */
 
+  // for MT
+  // gGeoManager->SetMaxThreads(8);
+
   // close geometry
   gGeoManager->CloseGeometry();
 
